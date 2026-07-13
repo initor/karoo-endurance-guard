@@ -1,0 +1,59 @@
+# Credential-free core checks. Safe for pull requests from forks: no
+# secrets are used or needed (docs/spec/09-ci-cd.md, ADR 0005). This is the
+# required branch-protection check.
+name: engine-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Engine tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Checks exactly the pull request's own commits: from the merge base
+      # with the target branch to the PR head, so base-branch drift is
+      # excluded.
+      - name: Whitespace check (pull request)
+        if: github.event_name == 'pull_request'
+        run: |
+          base=$(git merge-base ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }})
+          git diff --check "$base" ${{ github.event.pull_request.head.sha }}
+
+      # Checks the full pushed range, not only the last commit. Falls back
+      # to the last commit when the before-SHA is unavailable (e.g. a newly
+      # created branch).
+      - name: Whitespace check (push)
+        if: github.event_name == 'push'
+        run: |
+          if git cat-file -e ${{ github.event.before }} 2>/dev/null; then
+            git diff --check ${{ github.event.before }} ${{ github.sha }}
+          else
+            git diff --check HEAD~1 HEAD
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Run engine tests
+        run: ./gradlew --no-daemon :engine:test

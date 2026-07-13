@@ -1,4 +1,4 @@
-package io.hammerhead.karooexttemplate.theme
+package io.github.initor.karoo.enduranceguard.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable

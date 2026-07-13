@@ -1,0 +1,70 @@
+# Android/Karoo build validation. The Karoo SDK lives in GitHub Packages and
+# requires authentication, and fork pull requests intentionally receive no
+# credentials, so the authenticated steps run only for trusted code: pushes
+# to this repository, same-repository pull requests, and explicit manual
+# dispatch (docs/spec/09-ci-cd.md, ADR 0005). Never use pull_request_target
+# here.
+name: app-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: app-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  android:
+    name: Android lint and debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TRUSTED_BUILD: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - name: Report fork pull request skip
+        if: env.TRUSTED_BUILD != 'true'
+        run: |
+          echo "Android/Karoo build validation was skipped for this fork pull request:"
+          echo "package credentials are intentionally unavailable to untrusted code."
+          echo "A maintainer can validate the Android build with a manual workflow dispatch"
+          echo "after reviewing the change. Engine checks in engine-ci still apply."
+
+      - name: Checkout
+        if: env.TRUSTED_BUILD == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        if: env.TRUSTED_BUILD == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # First experiment: GITHUB_TOKEN with packages: read. If the Hammerhead
+      # package does not authorize it, set KAROO_GPR_USER and
+      # KAROO_GPR_READ_TOKEN (classic PAT, read:packages only) as repository
+      # Actions secrets; they take precedence automatically. Secrets are
+      # never echoed. testDebugUnitTest extends the spec 09 command list to
+      # run the :app adapter unit tests required by docs/spec/08-testing.md.
+      - name: Lint, unit-test, and assemble debug APK
+        if: env.TRUSTED_BUILD == 'true'
+        env:
+          USERNAME: ${{ secrets.KAROO_GPR_USER || github.actor }}
+          TOKEN: ${{ secrets.KAROO_GPR_READ_TOKEN || secrets.GITHUB_TOKEN }}
+        run: ./gradlew --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Upload debug APK artifact
+        if: env.TRUSTED_BUILD == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: endurance-guard-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
