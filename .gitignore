@@ -9,3 +9,11 @@
 .cxx
 local.properties
 /app/release
+
+# Secrets and signing material (docs/spec/10-security-privacy.md)
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+!.env.example

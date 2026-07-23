@@ -2,7 +2,12 @@
 <ExtensionInfo
     displayName="@string/extension_name"
     icon="@drawable/ic_launcher_foreground"
-    id="template-id"
+    id="endurance-guard"
     scansDevices="false">
-    <!-- DataType ... -->
+    <DataType
+        description="@string/fuel_status_description"
+        displayName="@string/fuel_status_name"
+        graphical="false"
+        icon="@drawable/ic_launcher_foreground"
+        typeId="fuel-status" />
 </ExtensionInfo>
